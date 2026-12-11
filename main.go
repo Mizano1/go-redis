@@ -2,11 +2,8 @@ package main
 
 import (
 	"bufio"
-	"fmt"
-	"io"
 	"log"
 	"net"
-	"strconv"
 	"strings"
 )
 
@@ -38,63 +35,16 @@ func handle(conn net.Conn) {
 			log.Println(err)
 			break
 		}
-
-		switch strings.ToUpper(cmd[0]) {
-		case "PING":
-			conn.Write([]byte("+PONG\r\n"))
-		case "ECHO":
-			if len(cmd) < 2 {
-				conn.Write([]byte("-ERR wrong number of arguments for 'echo' command\r\n"))
-				continue
-			}
-			fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(cmd[1]), cmd[1])
-		default:
-			conn.Write([]byte("-ERR unknown command\r\n"))
+		if len(cmd) == 0 {
 			continue
 		}
 
-	}
-}
-
-// readCommand reads one RESP array of bulk strings from r,
-// e.g. "*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n" -> ["ECHO", "hey"].
-func readCommand(r *bufio.Reader) ([]string, error) {
-	n, err := readHeader(r)
-	if err != nil {
-		return nil, err
-	}
-	args := make([]string, 0, n)
-	for i := 0; i < n; i++ {
-		length, err := readHeader(r)
-		if err != nil {
-			return nil, err
+		h, ok := commands[strings.ToUpper(cmd[0])]
+		// Bad commands get a RESP error reply; the connection stays open.
+		if !ok {
+			conn.Write([]byte("-ERR unknown command\r\n"))
+			continue
 		}
-
-		// Read by length, not by line: bulk strings may contain \r\n.
-		buff := make([]byte, length)
-		_, err = io.ReadFull(r, buff)
-		if err != nil {
-			return nil, err
-		}
-		args = append(args, string(buff))
-
-		// Discard the CRLF that terminates the bulk string.
-		_, err = r.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
+		conn.Write([]byte(h(cmd)))
 	}
-	return args, nil
-}
-
-func readHeader(r *bufio.Reader) (int, error) {
-	s, err := r.ReadString('\n')
-	if err != nil {
-		return 0, err
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(s[1:]))
-	if err != nil {
-		return 0, err
-	}
-	return n, nil
 }
