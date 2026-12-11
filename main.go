@@ -38,31 +38,34 @@ func handle(conn net.Conn) {
 			log.Println(err)
 			break
 		}
-		fmt.Println(cmd)
-		// TODO: dispatch on cmd[0].
-		conn.Write([]byte("+PONG\r\n"))
+
+		switch strings.ToUpper(cmd[0]) {
+		case "PING":
+			conn.Write([]byte("+PONG\r\n"))
+		case "ECHO":
+			if len(cmd) < 2 {
+				conn.Write([]byte("-ERR wrong number of arguments for 'echo' command\r\n"))
+				continue
+			}
+			fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(cmd[1]), cmd[1])
+		default:
+			conn.Write([]byte("-ERR unknown command\r\n"))
+			continue
+		}
+
 	}
 }
 
 // readCommand reads one RESP array of bulk strings from r,
 // e.g. "*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n" -> ["ECHO", "hey"].
 func readCommand(r *bufio.Reader) ([]string, error) {
-	s, err := r.ReadString('\n')
+	n, err := readHeader(r)
 	if err != nil {
 		return nil, err
 	}
-	idx, err := strconv.Atoi(strings.TrimSpace(s[1:]))
-	if err != nil {
-		return nil, err
-	}
-
-	args := make([]string, 0, idx)
-	for i := 0; i < idx; i++ {
-		long, err := r.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
-		length, err := strconv.Atoi(strings.TrimSpace(long[1:]))
+	args := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		length, err := readHeader(r)
 		if err != nil {
 			return nil, err
 		}
@@ -82,4 +85,16 @@ func readCommand(r *bufio.Reader) ([]string, error) {
 		}
 	}
 	return args, nil
+}
+
+func readHeader(r *bufio.Reader) (int, error) {
+	s, err := r.ReadString('\n')
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(s[1:]))
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }
