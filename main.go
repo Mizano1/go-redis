@@ -18,19 +18,24 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		buff := make([]byte, 1024)
-		for {
 
-			b, err := conn.Read(buff)
-			if err != nil {
-				log.Println(err)
-				break
-			}
-			fmt.Printf("%q\n", buff[:b])
-			conn.Write([]byte("+PONG\r\n"))
+		go handle(conn)
+
+	}
+
+}
+
+func handle(conn net.Conn) {
+	defer conn.Close()
+	buff := make([]byte, 1024)
+	for {
+		b, err := conn.Read(buff)
+		if err != nil {
+			log.Println(err)
+			break
 		}
-
-		conn.Close()
+		fmt.Printf("%q\n", buff[:b])
+		conn.Write([]byte("+PONG\r\n"))
 	}
 
 }
