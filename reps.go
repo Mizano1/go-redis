@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -43,9 +44,15 @@ func readHeader(r *bufio.Reader) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if len(s) < 2 || (s[0] != '$' && s[0] != '*') {
+		return 0, errors.New("Invalid RESP header")
+	}
 	n, err := strconv.Atoi(strings.TrimSpace(s[1:]))
 	if err != nil {
 		return 0, err
+	}
+	if n < 0 || n > 512*1024*1024 {
+		return 0, errors.New("Invalid Length value")
 	}
 	return n, nil
 }
